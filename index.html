@@ -1,1 +1,468 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>What? Why? How? - The Reflection Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // IMPORTANT: This configures Tailwind to use the 'class' strategy for dark mode
+        tailwind.config = {
+          darkMode: 'class',
+        }
+    </script>
+    <!-- jsPDF for PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Lucide Icons for UI -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QR Code Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .tab-active {
+            background-color: #4f46e5;
+            color: white;
+            border-color: #4f46e5;
+        }
+        .dark .tab-active {
+             background-color: #6366f1;
+             border-color: #6366f1;
+        }
+        @keyframes flash {
+            0%, 100% { background-color: #ef4444; }
+            50% { background-color: #f87171; }
+        }
+        .timer-ended {
+            animation: flash 1s infinite;
+        }
+        /* Print-specific styles for the Wall */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-wall-area, #print-wall-area * {
+                visibility: visible;
+            }
+            #print-wall-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            .no-print {
+                display: none;
+            }
+        }
+    </style>
+    <script>
+        // Set theme on initial load
+        if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark')
+        } else {
+            document.documentElement.classList.remove('dark')
+        }
+    </script>
+</head>
+<body class="bg-slate-100 dark:bg-slate-900 text-slate-800 dark:text-slate-200 transition-colors duration-300">
 
+    <div class="container mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-8 relative">
+            <h1 class="text-4xl md:text-5xl font-bold text-slate-800 dark:text-slate-100">What? Why? How?  - The Reflection Game</h1>
+            <p class="text-lg text-red-600 dark:text-red-600 mt-2"><i><strong> Created by Panagiotis Domvros, English & Drama Teacher</strong></i></p>
+            <button id="theme-toggle" class="absolute top-0 right-0 p-2 rounded-full text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                <i id="theme-toggle-dark-icon" class="w-6 h-6" data-lucide="moon"></i>
+                <i id="theme-toggle-light-icon" class="w-6 h-6" data-lucide="sun"></i>
+            </button>
+        </header>
+
+        <section id="teacher-controls" class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg mb-8">
+            <h2 class="text-2xl font-bold text-slate-700 dark:text-slate-200 mb-4">Teacher Control Panel</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-slate-50 dark:bg-slate-700/50 border-l-4 border-indigo-500 p-4 rounded-lg flex flex-col">
+                    <div class="flex-grow">
+                        <h3 class="font-semibold text-lg mb-2 text-slate-700 dark:text-slate-200">Generated Text:</h3>
+                        <p id="generated-text" class="text-slate-600 dark:text-slate-300 leading-relaxed min-h-[100px]">Click "Generate New Text" to begin the activity.</p>
+                    </div>
+                    <div id="qr-code-container" class="hidden text-center mt-4 p-4 bg-white dark:bg-slate-600 rounded-lg">
+                        <h4 class="font-semibold text-slate-600 dark:text-slate-200 mb-2">Scan to Join!</h4>
+                        <div id="qrcode" class="flex justify-center"></div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3 mt-4">
+                        <button id="generate-btn" class="flex items-center justify-center gap-2 bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-indigo-700 transition flex-1">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Generate New Text
+                        </button>
+                        <button id="lock-btn" class="flex items-center justify-center gap-2 bg-amber-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-amber-600 transition flex-1">
+                            <i data-lucide="lock" class="w-4 h-4"></i> Lock Text
+                        </button>
+                        <button id="unlock-btn" class="hidden flex items-center justify-center gap-2 bg-green-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-600 transition flex-1">
+                            <i data-lucide="unlock" class="w-4 h-4"></i> Unlock
+                        </button>
+                    </div>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-700/50 border-l-4 border-teal-500 p-4 rounded-lg flex flex-col justify-between">
+                    <div>
+                        <h3 class="font-semibold text-lg mb-2 text-slate-700 dark:text-slate-200">Activity Timer</h3>
+                        <div id="timer-display" class="text-5xl font-bold text-center text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-700 py-4 rounded-lg mb-4">00:00</div>
+                    </div>
+                    <div class="space-y-3">
+                         <div class="flex items-center gap-2">
+                            <label for="timer-input" class="text-sm font-medium text-slate-700 dark:text-slate-300">Set (mins):</label>
+                            <input type="number" id="timer-input" min="1" value="10" class="w-full p-2 border border-slate-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button id="start-timer-btn" class="flex items-center justify-center gap-2 bg-green-500 text-white font-bold py-2 px-2 rounded-lg hover:bg-green-600 transition text-sm"><i data-lucide="play" class="w-4 h-4"></i>Start</button>
+                            <button id="pause-timer-btn" class="flex items-center justify-center gap-2 bg-yellow-500 text-white font-bold py-2 px-2 rounded-lg hover:bg-yellow-600 transition text-sm"><i data-lucide="pause" class="w-4 h-4"></i>Pause</button>
+                            <button id="reset-timer-btn" class="flex items-center justify-center gap-2 bg-red-500 text-white font-bold py-2 px-2 rounded-lg hover:bg-red-600 transition text-sm"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Reset</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="student-area" class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg mb-8">
+            <div id="student-area-header" class="flex justify-between items-center cursor-pointer">
+                <h2 class="text-2xl font-bold text-slate-700 dark:text-slate-200">Team Answers</h2>
+                <i id="student-area-toggle-icon" data-lucide="chevron-down" class="transition-transform"></i>
+            </div>
+            <div id="student-area-content" class="hidden mt-4">
+                <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-700 pb-4 mb-4"></div>
+                <div id="tab-content"></div>
+            </div>
+        </section>
+
+        <section id="message-wall-section" class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-lg">
+            <div class="flex flex-col sm:flex-row justify-between sm:items-center mb-4 gap-4">
+                <h2 class="text-2xl font-bold text-slate-700 dark:text-slate-200">Message Wall</h2>
+                <div class="flex gap-2 flex-shrink-0">
+                    <button id="print-wall-btn" class="flex items-center justify-center gap-2 bg-sky-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-600 transition text-sm">
+                        <i data-lucide="printer" class="w-4 h-4"></i> Print Wall
+                    </button>
+                    <button id="clear-wall-btn" class="flex items-center justify-center gap-2 bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition text-sm">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Clear Wall
+                    </button>
+                </div>
+            </div>
+            <div id="message-wall" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 min-h-[200px] bg-slate-50 dark:bg-slate-700/50 p-4 rounded-lg">
+                <p id="wall-placeholder" class="text-slate-500 dark:text-slate-400 col-span-full text-center">Answers sent from teams will appear here...</p>
+            </div>
+        </section>
+        
+        <footer class="text-center text-sm text-slate-500 dark:text-slate-400 py-4 mt-8">
+            ✨✍️ Devised by Panagiotis Domvros, English and Drama Teacher, All Rights Reserved ✍️✨
+        </footer>
+    </div>
+
+    <div id="password-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50">
+        <div class="bg-white dark:bg-slate-800 p-8 rounded-lg shadow-xl w-full max-w-sm">
+            <h3 id="password-title" class="text-xl font-bold mb-4 text-slate-800 dark:text-slate-100">Enter Password</h3>
+            <p id="password-description" class="text-sm text-slate-500 dark:text-slate-400 mb-4"></p>
+            <input type="password" id="password-input" class="w-full p-2 border border-slate-300 dark:border-slate-600 rounded-md bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 mb-4" placeholder="Password...">
+            <p id="password-error" class="text-red-500 text-sm mb-4 hidden">Incorrect password. Please try again.</p>
+            <div class="flex justify-end gap-3">
+                <button id="cancel-unlock-btn" class="bg-slate-200 dark:bg-slate-600 text-slate-800 dark:text-slate-200 font-bold py-2 px-4 rounded-lg hover:bg-slate-300 dark:hover:bg-slate-500 transition">Cancel</button>
+                <button id="submit-unlock-btn" class="bg-green-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-600 transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="print-wall-area" class="hidden"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const NUM_TEAMS = 14;
+            const UNLOCK_PASSWORD = 'teacher';
+            const textBank = [
+                "For our geography project, we created a presentation about urban farming. We researched how people grow food in cities and found pictures of rooftop gardens. We organised our findings into slides and wrote short descriptions for each one before presenting it to the class.",
+                "We conducted an experiment to see how camouflage works. We cut out butterfly shapes from coloured paper and placed them on different backgrounds. Then, we timed how long it took for our classmates to find all the shapes. The results showed that matching colours were harder to spot.",
+                "To learn about teamwork, our group was asked to build the tallest possible tower using only spaghetti and marshmallows. We planned our design first, deciding that a strong base was very important. After a few failed attempts, we successfully built a stable structure.",
+                "Our class decided to do a project on protecting bees. We researched the problem and then made posters to inform other students. The posters explained why bees are important and gave simple tips on how people can help, like planting bee-friendly flowers.",
+                "We wrote a short story for our English class. First, we brainstormed ideas for the characters and the setting. Then, we created an outline for the plot with a beginning, a middle, and an end. Finally, we wrote the full story and checked it for mistakes.",
+                "In our science class, we built a model of the water cycle. We used a plastic box, some water, and a lamp. We watched as the lamp heated the water, which then evaporated and formed condensation on the lid. This showed us how clouds and rain are formed.",
+                "We were tasked with designing a new book cover for our favourite novel. We chose a key scene from the story and sketched some ideas. After picking the best design, we drew the final version in full colour and added the title and author's name.",
+                "For our history assignment, we researched what life was like for children in the 15th century. We looked at information about their homes, food, and schools. We then created a short report comparing their lives to our lives today.",
+                "Our group made a short film about recycling. We wrote a simple script and filmed different scenes showing how to sort paper, plastic, and glass. After filming, we edited the clips together and added some music to make it more engaging.",
+                "We organised a bake sale to raise money for a local charity. We decided which cakes to make and advertised the event with posters around the school. On the day, we set up a stall and sold our cakes to students and teachers during the lunch break.",
+                "Yesterday, I made a sandwich for my lunch. I took two slices of bread and put some cheese and tomato inside. I also added a piece of lettuce. I wrapped it carefully and put it in my bag to eat at school.",
+                "For my art homework, I drew a picture of my dog, Max. I used a brown pencil for his fur and a black one for his big ears. I tried to make him look happy and friendly. I was pleased with my drawing when I finished it.",
+                "This weekend, I helped my grandfather in the garden. First, we pulled out all the weeds. Then, we planted some new flowers. My job was to give them water. We worked for two hours and the garden looked beautiful afterwards.",
+                "Our class did an experiment with a toy car to learn about movement. We let the car roll down a small ramp. We measured how far it travelled across the floor. We did this three times to make sure our measurement was correct.",
+                "On Sunday, I helped my mum at the market. We set up our table and put out all the fresh vegetables. I helped customers by putting their vegetables into bags. It was busy but I enjoyed talking to all the different people.",
+                "Last night, I prepared my school bag for the next day. I checked my timetable to see which lessons I had. I put the correct books and my pencil case into my bag. I did this so I would be ready for school in the morning.",
+                "In our sports lesson, we practised scoring goals in football. The teacher showed us how to kick the ball correctly. Then, we took turns trying to score. I kicked the ball five times and I scored two goals.",
+                "I learned how to fix my bicycle's flat tyre. First, I took the wheel off the bike. Then, I used a special tool to remove the tyre and find the hole in the tube. I put a patch on the hole and then put everything back together.",
+                "For a school project, I built a small model of the Eiffel Tower. I used 50 small wooden sticks and some glue. It was difficult to make it stand up straight. I worked slowly and carefully, and I was very proud when it was finished.",
+                "I wrote a book report for my English class. I chose a book about an adventure in the jungle. I wrote a short summary of the story. I also wrote about my favourite character and explained why I liked him."
+            ];
+
+            let teamData = Array(NUM_TEAMS).fill(null).map(() => ({ what: '', why: '', how: '' }));
+            let isLocked = false;
+            let currentText = '';
+            let timerInterval = null;
+            let timeLeftInSeconds = 0;
+            let isTimerRunning = false;
+            let passwordAction = null;
+
+            const el = (id) => document.getElementById(id);
+            const tabContainer = document.querySelector('.flex-wrap.gap-2');
+            const tabContentContainer = el('tab-content');
+            const generateBtn = el('generate-btn');
+            const lockBtn = el('lock-btn');
+            const unlockBtn = el('unlock-btn');
+            const generatedTextEl = el('generated-text');
+            const messageWall = el('message-wall');
+            const passwordModal = el('password-modal');
+            const passwordInput = el('password-input');
+            const cancelUnlockBtn = el('cancel-unlock-btn');
+            const submitUnlockBtn = el('submit-unlock-btn');
+            const passwordError = el('password-error');
+            const studentAreaHeader = el('student-area-header');
+            const studentAreaContent = el('student-area-content');
+            const studentAreaToggleIcon = el('student-area-toggle-icon');
+            const timerDisplay = el('timer-display');
+            const timerInput = el('timer-input');
+            const startTimerBtn = el('start-timer-btn');
+            const pauseTimerBtn = el('pause-timer-btn');
+            const resetTimerBtn = el('reset-timer-btn');
+            const qrCodeContainer = el('qr-code-container');
+            const qrcodeDiv = el('qrcode');
+            const printWallBtn = el('print-wall-btn');
+            const clearWallBtn = el('clear-wall-btn');
+            const printWallArea = el('print-wall-area');
+            const passwordTitle = el('password-title');
+            const passwordDescription = el('password-description');
+            const themeToggle = el('theme-toggle');
+            const darkIcon = el('theme-toggle-dark-icon');
+            const lightIcon = el('theme-toggle-light-icon');
+
+            function initialize() {
+                createTeamTabs();
+                updateThemeIcons();
+                lucide.createIcons();
+                addEventListeners();
+                updateTimerDisplay();
+            }
+
+            function createTeamTabs() {
+                for (let i = 0; i < NUM_TEAMS; i++) {
+                    const teamNum = i + 1;
+                    const tabButton = document.createElement('button');
+                    tabButton.className = `py-2 px-4 text-sm font-semibold rounded-md border-2 border-slate-300 dark:border-slate-600 transition ${teamNum === 1 ? 'tab-active' : ''}`;
+                    tabButton.textContent = `Team ${teamNum}`;
+                    tabButton.dataset.team = teamNum;
+                    tabContainer.appendChild(tabButton);
+
+                    const contentPanel = document.createElement('div');
+                    contentPanel.id = `team-${teamNum}-content`;
+                    contentPanel.className = `space-y-6 ${teamNum === 1 ? '' : 'hidden'}`;
+                    contentPanel.innerHTML = `
+                        <div class="space-y-4">
+                            <div><label class="block text-lg font-medium text-blue-700 dark:text-blue-400 mb-2">🤔 What have you done?</label><textarea data-field="what" rows="3" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-blue-500 transition" placeholder="Describe the task you completed..."></textarea></div>
+                            <div><label class="block text-lg font-medium text-green-700 dark:text-green-400 mb-2">🎯 Why have you done it?</label><textarea data-field="why" rows="3" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-green-500 transition" placeholder="Explain the purpose of this work..."></textarea></div>
+                            <div><label class="block text-lg font-medium text-purple-700 dark:text-purple-400 mb-2">🚀 How will this help you learn?</label><textarea data-field="how" rows="3" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-purple-500 transition" placeholder="How does this task improve your skills or understanding?"></textarea></div>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
+                            <button class="send-btn flex-1 flex items-center justify-center gap-2 bg-rose-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-rose-600 transition"><i data-lucide="send" class="w-4 h-4"></i> Send to Wall</button>
+                            <button class="print-btn flex-1 flex items-center justify-center gap-2 bg-sky-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-sky-600 transition"><i data-lucide="printer" class="w-4 h-4"></i> Print to PDF</button>
+                        </div>
+                    `;
+                    tabContentContainer.appendChild(contentPanel);
+                }
+            }
+
+            function addEventListeners() {
+                themeToggle.addEventListener('click', toggleTheme);
+                generateBtn.addEventListener('click', handleGenerateText);
+                lockBtn.addEventListener('click', handleLockText);
+                unlockBtn.addEventListener('click', () => openPasswordModal('unlock'));
+                cancelUnlockBtn.addEventListener('click', closePasswordModal);
+                submitUnlockBtn.addEventListener('click', handlePasswordSubmit);
+                passwordInput.addEventListener('keyup', (e) => { if (e.key === 'Enter') handlePasswordSubmit(); });
+                studentAreaHeader.addEventListener('click', () => {
+                    studentAreaContent.classList.toggle('hidden');
+                    studentAreaToggleIcon.classList.toggle('rotate-180');
+                });
+                tabContainer.addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') { switchTab(e.target.dataset.team); } });
+                tabContentContainer.addEventListener('input', (e) => {
+                    if (e.target.tagName === 'TEXTAREA') {
+                        const teamNum = e.target.closest('[id^="team-"]').id.split('-')[1];
+                        teamData[teamNum - 1][e.target.dataset.field] = e.target.value;
+                    }
+                });
+                tabContentContainer.addEventListener('click', (e) => {
+                    const teamNum = e.target.closest('[id^="team-"]').id.split('-')[1];
+                    if (e.target.closest('.send-btn')) handleSendToWall(teamNum);
+                    if (e.target.closest('.print-btn')) handlePrintToPdf(teamNum);
+                });
+                startTimerBtn.addEventListener('click', startTimer);
+                pauseTimerBtn.addEventListener('click', pauseTimer);
+                resetTimerBtn.addEventListener('click', resetTimer);
+                printWallBtn.addEventListener('click', () => openPasswordModal('printWall'));
+                clearWallBtn.addEventListener('click', () => openPasswordModal('clearWall'));
+            }
+
+            function updateThemeIcons() {
+                if (document.documentElement.classList.contains('dark')) {
+                    darkIcon.style.display = 'none';
+                    lightIcon.style.display = 'inline-block';
+                } else {
+                    darkIcon.style.display = 'inline-block';
+                    lightIcon.style.display = 'none';
+                }
+            }
+
+            function toggleTheme() {
+                const isDark = document.documentElement.classList.toggle('dark');
+                localStorage.setItem('theme', isDark ? 'dark' : 'light');
+                updateThemeIcons();
+            }
+
+            function openPasswordModal(action) {
+                passwordAction = action;
+                const titles = { unlock: 'Enter Password to Unlock', clearWall: 'Enter Password to Clear Wall', printWall: 'Enter Password to Print Wall' };
+                const descriptions = { unlock: 'Only the teacher can unlock the text to generate a new one.', clearWall: 'This will permanently delete all answers from the message wall.', printWall: 'Please confirm you want to print the entire message wall.' };
+                passwordTitle.textContent = titles[action];
+                passwordDescription.textContent = descriptions[action];
+                passwordModal.classList.remove('hidden');
+                passwordInput.focus();
+            }
+
+            function closePasswordModal() {
+                passwordModal.classList.add('hidden');
+                passwordInput.value = '';
+                passwordError.classList.add('hidden');
+                passwordAction = null;
+            }
+
+            function handlePasswordSubmit() {
+                if (passwordInput.value !== UNLOCK_PASSWORD) {
+                    passwordError.classList.remove('hidden');
+                    return;
+                }
+                switch (passwordAction) {
+                    case 'unlock':
+                        isLocked = false;
+                        generateBtn.disabled = false;
+                        generateBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                        lockBtn.classList.remove('hidden');
+                        unlockBtn.classList.add('hidden');
+                        qrCodeContainer.classList.add('hidden');
+                        break;
+                    case 'clearWall':
+                        messageWall.innerHTML = '<p id="wall-placeholder" class="text-slate-500 dark:text-slate-400 col-span-full text-center">Answers sent from teams will appear here...</p>';
+                        break;
+                    case 'printWall':
+                        printWallArea.innerHTML = `<h1 class="text-2xl font-bold mb-4">Message Wall Submissions</h1><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${messageWall.innerHTML}</div>`;
+                        window.print();
+                        printWallArea.innerHTML = '';
+                        break;
+                }
+                closePasswordModal();
+            }
+
+            function handleGenerateText() {
+                if (isLocked) return;
+                const randomIndex = Math.floor(Math.random() * textBank.length);
+                currentText = textBank[randomIndex];
+                generatedTextEl.textContent = currentText;
+            }
+
+            function handleLockText() {
+                if (!currentText) return;
+                isLocked = true;
+                generateBtn.disabled = true;
+                generateBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                lockBtn.classList.add('hidden');
+                unlockBtn.classList.remove('hidden');
+                qrcodeDiv.innerHTML = '';
+                new QRCode(qrcodeDiv, { text: 'https://pa-domvros.github.io/WhatWhyHow/', width: 128, height: 128 });
+                qrCodeContainer.classList.remove('hidden');
+            }
+            
+            function switchTab(teamNum) {
+                tabContainer.querySelectorAll('button').forEach(btn => btn.classList.toggle('tab-active', btn.dataset.team === teamNum));
+                tabContentContainer.querySelectorAll('[id^="team-"]').forEach(panel => panel.classList.toggle('hidden', panel.id !== `team-${teamNum}-content`));
+            }
+
+            function handleSendToWall(teamNum) {
+                const data = teamData[teamNum - 1];
+                if (!data.what || !data.why || !data.how) return;
+                const wallPlaceholder = el('wall-placeholder');
+                if (wallPlaceholder) wallPlaceholder.remove();
+                const wallCard = document.createElement('div');
+                wallCard.className = 'bg-white dark:bg-slate-800 p-4 rounded-lg shadow space-y-2 border-t-4 border-rose-500 no-print';
+                wallCard.innerHTML = `<h4 class="font-bold text-lg text-slate-800 dark:text-slate-100">Team ${teamNum}</h4><div><h5 class="font-semibold text-sm text-blue-700 dark:text-blue-400">What:</h5><p class="text-sm text-slate-600 dark:text-slate-300 pl-2">${data.what.replace(/\n/g, '<br>')}</p></div><div><h5 class="font-semibold text-sm text-green-700 dark:text-green-400">Why:</h5><p class="text-sm text-slate-600 dark:text-slate-300 pl-2">${data.why.replace(/\n/g, '<br>')}</p></div><div><h5 class="font-semibold text-sm text-purple-700 dark:text-purple-400">How:</h5><p class="text-sm text-slate-600 dark:text-slate-300 pl-2">${data.how.replace(/\n/g, '<br>')}</p></div>`;
+                messageWall.appendChild(wallCard);
+            }
+
+            function handlePrintToPdf(teamNum) {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
+                const data = teamData[teamNum - 1];
+                if (!currentText || !data.what || !data.why || !data.how) return;
+                doc.setFontSize(18);
+                doc.text(`Team ${teamNum} - "What? Why? How?" Reflection`, 14, 22);
+                doc.setFontSize(12);
+                const addSection = (title, text, yPos) => {
+                    doc.setFont('helvetica', 'bold');
+                    doc.text(title, 14, yPos);
+                    doc.setFont('helvetica', 'normal');
+                    const splitContent = doc.splitTextToSize(text, 180);
+                    doc.text(splitContent, 14, yPos + 7);
+                    return yPos + 7 + (splitContent.length * 7) + 10;
+                };
+                let yPos = addSection('Original Text:', currentText, 35);
+                yPos = addSection('What have you done?', data.what, yPos);
+                yPos = addSection('Why have you done it?', data.why, yPos);
+                addSection('How will this help you learn?', data.how, yPos);
+                doc.save(`Team_${teamNum}_Reflection.pdf`);
+            }
+            
+            function updateTimerDisplay() {
+                const minutes = Math.floor(timeLeftInSeconds / 60);
+                const seconds = timeLeftInSeconds % 60;
+                timerDisplay.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            }
+
+            function startTimer() {
+                if (isTimerRunning) return;
+                if(timeLeftInSeconds <= 0) {
+                    const minutes = parseInt(timerInput.value, 10);
+                    if (isNaN(minutes) || minutes <= 0) return;
+                    timeLeftInSeconds = minutes * 60;
+                }
+                isTimerRunning = true;
+                timerDisplay.classList.remove('timer-ended');
+                timerInterval = setInterval(() => {
+                    timeLeftInSeconds--;
+                    updateTimerDisplay();
+                    if (timeLeftInSeconds <= 0) {
+                        clearInterval(timerInterval);
+                        isTimerRunning = false;
+                        timerDisplay.classList.add('timer-ended');
+                    }
+                }, 1000);
+            }
+
+            function pauseTimer() {
+                clearInterval(timerInterval);
+                isTimerRunning = false;
+            }
+
+            function resetTimer() {
+                clearInterval(timerInterval);
+                isTimerRunning = false;
+                const minutes = parseInt(timerInput.value, 10) || 0;
+                timeLeftInSeconds = minutes * 60;
+                timerDisplay.classList.remove('timer-ended');
+                updateTimerDisplay();
+            }
+
+            initialize();
+        });
+    </script>
+</body>
+</html>
